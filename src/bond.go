@@ -13,6 +13,12 @@ import (
 	"time"
 )
 
+type bondRename struct {
+	from string
+	to   string
+	mac  string
+}
+
 type bondSettings struct {
 	name    string
 	slaves  []string
@@ -31,6 +37,7 @@ type bondSettings struct {
 	renameFrom string
 	renameTo   string
 	renameMAC  string
+	renames    []bondRename
 }
 
 var bondMACRe = regexp.MustCompile(`^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$`)
@@ -314,6 +321,19 @@ func bondDetachFromMaster(name, target string) {
 			debianRewriteBlock(master, "# replaced by "+target)
 		}
 	}
+}
+
+func bondRenameMembers(c bondSettings) bool {
+	for _, r := range c.renames {
+		tmp := c
+		tmp.renameFrom = r.from
+		tmp.renameTo = r.to
+		tmp.renameMAC = r.mac
+		if !bondRenameExisting(tmp) {
+			return false
+		}
+	}
+	return true
 }
 
 func bondRenameExisting(c bondSettings) bool {
@@ -936,6 +956,9 @@ func bondBackup(c bondSettings) string {
 		if c.renameFrom != "" {
 			names = append(names, c.renameFrom)
 		}
+		for _, r := range c.renames {
+			names = append(names, r.from)
+		}
 		for _, n := range names {
 			src := filepath.Join(ifcfgDir, "ifcfg-"+n)
 			if b, err := os.ReadFile(src); err == nil {
@@ -968,6 +991,14 @@ func bondRestore(dir string, c bondSettings) {
 		return
 	}
 	run("ip", "link", "set", c.name, "down")
+	for i := len(c.renames) - 1; i >= 0; i-- {
+		r := c.renames[i]
+		if bondIfaceExists(r.to) && !bondIfaceExists(r.from) {
+			run("ip", "link", "set", r.to, "down")
+			run("ip", "link", "set", "dev", r.to, "name", r.from)
+		}
+		bondRemoveRenameRule(r.to)
+	}
 	if c.renameFrom != "" && c.renameTo != "" {
 		if bondIsMaster(c.name) {
 			run("ip", "link", "del", c.name)
@@ -1182,7 +1213,7 @@ func bondCurrentIPv6(src string) (string, string) {
 	return addr, gw
 }
 
-func bondQuickSettings(name string, slaves []string, renameFrom, renameTo, renameMAC string) bondSettings {
+func bondQuickSettings(name string, slaves []string, renameFrom, renameTo, renameMAC string, renames []bondRename) bondSettings {
 	src := name
 	if !bondIfaceExists(src) && len(slaves) > 0 {
 		src = slaves[0]
@@ -1195,6 +1226,7 @@ func bondQuickSettings(name string, slaves []string, renameFrom, renameTo, renam
 		renameFrom: renameFrom,
 		renameTo:   renameTo,
 		renameMAC:  renameMAC,
+		renames:    renames,
 	}
 	if bondIsMaster(name) {
 		if m := bondCurrentMode(name); m != "" {
@@ -1268,9 +1300,44 @@ func bondConfig() {
 		pause()
 		return
 	}
+	// Member naming: bond is eth0, selected members become eth1..ethN.
+	// Do not silently overwrite an unrelated existing interface.
+	renames := []bondRename{}
+	targetWasSlave := false
+	for _, s := range slaves {
+		if s == name {
+			targetWasSlave = true
+		}
+	}
+	for i, s := range slaves {
+		d := fmt.Sprintf("eth%d", i+1)
+		if d == name {
+			fmt.Printf("ERROR: member name %s conflicts with bond name.\n", d)
+			pause()
+			return
+		}
+		if d == s {
+			continue
+		}
+		if bondIfaceExists(d) {
+			fmt.Printf("ERROR: %s already exists; rename it before creating the bond.\n", d)
+			pause()
+			return
+		}
+		renames = append(renames, bondRename{from: s, to: d, mac: readFileTrim("/sys/class/net/" + s + "/address")})
+		slaves[i] = d
+	}
+	if len(renames) > 0 {
+		for _, r := range renames {
+			fmt.Printf("NOTE: member %s -> %s\n", r.from, r.to)
+		}
+	}
 	renameFrom, renameTo := "", ""
 	renameMAC := ""
-	if bondIfaceExists(name) && !bondIsMaster(name) {
+	if targetWasSlave {
+		// The selected physical name is being renamed to eth1.., so eth0
+		// becomes free without a separate eth0 -> eth0old rename.
+	} else if bondIfaceExists(name) && !bondIsMaster(name) {
 		found := -1
 		for i, s := range slaves {
 			if s == name {
@@ -1298,7 +1365,7 @@ func bondConfig() {
 	quick := bondConfirmDefaultYes("Quick config: keep current IPv4/MAC/DNS/mode")
 	var c bondSettings
 	if quick {
-		c = bondQuickSettings(name, slaves, renameFrom, renameTo, renameMAC)
+		c = bondQuickSettings(name, slaves, renameFrom, renameTo, renameMAC, renames)
 	} else {
 		mac, intr := bondPrompt("Bond MAC address (blank = keep hardware MAC)", "")
 		if intr {
@@ -1332,7 +1399,7 @@ func bondConfig() {
 			return
 		}
 		c = bondSettings{name: name, slaves: slaves, mode: mode, mac: mac, dhcp: ipSel == "2",
-			renameFrom: renameFrom, renameTo: renameTo, renameMAC: renameMAC}
+			renameFrom: renameFrom, renameTo: renameTo, renameMAC: renameMAC, renames: renames}
 		if !c.dhcp {
 			ip, mask, ok := bondReadIPv4("")
 			if !ok {
@@ -1374,6 +1441,11 @@ func bondConfig() {
 	}
 	bak := bondBackup(c)
 	if c.renameFrom != "" && !bondRenameExisting(c) {
+		bondRestore(bak, c)
+		pause()
+		return
+	}
+	if !bondRenameMembers(c) {
 		bondRestore(bak, c)
 		pause()
 		return
