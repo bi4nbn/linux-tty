@@ -3900,8 +3900,8 @@ func drawMenu() {
 	fmt.Println("  1. Configure network - static IP")
 	fmt.Println("  2. Configure network - DHCP")
 	fmt.Println("  3. Configure network - bond/eth0")
-	fmt.Println("  4. Show disks")
-	fmt.Println("  5. Ping test")
+	fmt.Println("  4. Ping test")
+	fmt.Println("  5. Show disks")
 	fmt.Println(strings.Repeat("-", w))
 	fmt.Println("  6. Reboot")
 	fmt.Println("  7. Power off")
@@ -4546,9 +4546,9 @@ func main() {
 		case "3":
 			bondConfig()
 		case "4":
-			showDisks()
-		case "5":
 			pingTest()
+		case "5":
+			showDisks()
 		case "6":
 			if confirm("Reboot now?") {
 				fmt.Println("Rebooting ...")
