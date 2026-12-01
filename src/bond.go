@@ -1249,11 +1249,42 @@ func bondCurrentIPv6(src string) (string, string) {
 	return addr, gw
 }
 
-func bondQuickSettings(name string, slaves []string, renameFrom, renameTo, renameMAC string, renames []bondRename) bondSettings {
-	src := name
-	if !bondIfaceExists(src) && len(slaves) > 0 {
-		src = slaves[0]
+func bondMasterUsable(name string) bool {
+	if !bondIsMaster(name) {
+		return false
 	}
+	data, err := os.ReadFile("/proc/net/bonding/" + name)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), "MII Status: up")
+}
+
+func bondQuickSource(name string, slaves []string) string {
+	if bondIfaceExists(name) && (!bondIsMaster(name) || bondMasterUsable(name)) {
+		return name
+	}
+	entries, _ := os.ReadDir("/sys/class/net")
+	for _, e := range entries {
+		n := e.Name()
+		if n == name || !bondIsMaster(n) {
+			continue
+		}
+		if bondMasterUsable(n) {
+			return n
+		}
+	}
+	if bondIfaceExists(name) {
+		return name
+	}
+	if len(slaves) > 0 {
+		return slaves[0]
+	}
+	return name
+}
+
+func bondQuickSettings(name string, slaves []string, renameFrom, renameTo, renameMAC string, renames []bondRename) bondSettings {
+	src := bondQuickSource(name, slaves)
 	c := bondSettings{
 		name:       name,
 		slaves:     slaves,
@@ -1264,8 +1295,8 @@ func bondQuickSettings(name string, slaves []string, renameFrom, renameTo, renam
 		renameMAC:  renameMAC,
 		renames:    renames,
 	}
-	if bondIsMaster(name) {
-		if m := bondCurrentMode(name); m != "" {
+	if bondIsMaster(src) {
+		if m := bondCurrentMode(src); m != "" {
 			c.mode = m
 		}
 	}
