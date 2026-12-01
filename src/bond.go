@@ -812,9 +812,52 @@ func bondPrepareSlaves(c bondSettings) {
 	}
 }
 
+func bondRemoveStaleMasters(c bondSettings) {
+	entries, err := os.ReadDir("/sys/class/net")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if name == c.name {
+			continue
+		}
+		if _, err := os.Stat("/sys/class/net/" + name + "/bonding"); err != nil {
+			continue
+		}
+		slaves := strings.Fields(readFileTrim("/sys/class/net/" + name + "/bonding/slaves"))
+		allSelected := true
+		for _, s := range slaves {
+			found := false
+			for _, want := range c.slaves {
+				if s == want {
+					found = true
+					break
+				}
+			}
+			if !found {
+				allSelected = false
+				break
+			}
+		}
+		if len(slaves) > 0 && !allSelected {
+			continue
+		}
+		run("ip", "link", "set", name, "down")
+		run("ip", "link", "del", name)
+		switch netBackend {
+		case "rhel":
+			os.Remove(filepath.Join(ifcfgDir, "ifcfg-"+name))
+		case "debian":
+			debianRewriteBlock(name, "# replaced by "+c.name)
+		}
+	}
+}
+
 func bondApply(c bondSettings) bool {
 	bondLoadModule()
 	bondPrepareSlaves(c)
+	bondRemoveStaleMasters(c)
 	switch netBackend {
 	case "rhel":
 		if isNMActive() {
@@ -847,19 +890,12 @@ func bondApply(c bondSettings) bool {
 			}
 		}
 	case "debian":
-		run("ifdown", c.name)
-		for _, s := range c.slaves {
-			run("ifdown", s)
-		}
-		run("ifup", c.name)
-		for _, s := range c.slaves {
-			run("ifup", s)
-		}
-		// ifup handles bond-slaves, but restart networking is the fallback
-		// for ifupdown versions that do not auto-enslave.
-		if !bondReady(c) {
-			run("systemctl", "restart", "networking")
-		}
+		// After member renames/enslaving, ifdown/ifup can leave ifupdown in
+		// a half-configured state and the bond comes up with no active
+		// aggregator. A full networking restart is deterministic and matches
+		// the recovery procedure operators use.
+		fmt.Println("Restarting Debian networking ...")
+		run("systemctl", "restart", "networking")
 	case "netplan":
 		netplanApply()
 	}

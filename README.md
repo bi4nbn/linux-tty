@@ -45,6 +45,7 @@
 - 启动时会清理同一 MAC 下旧的 `systemd .link` 文件（例如残留的 `10-eth0.link`），只保留当前 bond 对应的 `10-linux-tty-<名称>.link`，避免两个 `.link` 在重启时抢命名
 - CentOS 7 写入 `/etc/sysconfig/network-scripts/ifcfg-*`，NetworkManager 与 network-scripts 两种模式都兼容；`BONDING_OPTS` 使用内核数字模式（`0`/`1`/`4`），避免 `mode=802.3ad` 字符串导致 bond 不起来
 - Debian 12 写入 `/etc/network/interfaces`，使用 `bond-master`/`bond-slaves`/`bond-mode`；自动识别 `ifenslave` 的 ifupdown hook
+- Debian 应用 bond 时使用 `systemctl restart networking`，避免成员改名后 `ifdown/ifup` 留下半配置状态导致 LACP 无活动 slave
 - 写入前备份到 `/var/backups/netcfg/bond.<时间>`；应用失败自动恢复旧配置
 - 应用后会等待 bond 的 `MII Status: up`、活动 slave 和 IPv4 地址全部就绪才报成功；`active-backup` 最多等 20 秒，`802.3ad` 最多等 45 秒
 - `802.3ad` 等不到活动 slave 时会明确提示检查交换机 LACP/port-channel
