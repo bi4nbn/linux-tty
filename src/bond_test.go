@@ -30,12 +30,12 @@ func TestBondMACOK(t *testing.T) {
 
 func TestBondModeOptions(t *testing.T) {
 	got := bondModeOptions("802.3ad")
-	for _, part := range []string{"mode=802.3ad", "miimon=100", "lacp_rate=fast", "xmit_hash_policy=layer3+4"} {
+	for _, part := range []string{"mode=4", "miimon=100", "lacp_rate=fast", "xmit_hash_policy=layer3+4"} {
 		if !contains(got, part) {
 			t.Errorf("bondModeOptions(802.3ad) = %q, missing %q", got, part)
 		}
 	}
-	if got := bondModeOptions("active-backup"); got != "mode=active-backup miimon=100" {
+	if got := bondModeOptions("active-backup"); got != "mode=1 miimon=100" {
 		t.Errorf("bondModeOptions(active-backup) = %q", got)
 	}
 }

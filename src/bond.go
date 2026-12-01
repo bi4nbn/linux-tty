@@ -582,7 +582,18 @@ func ensureIfenslave() bool {
 }
 
 func bondModeOptions(mode string) string {
-	opts := "mode=" + mode + " miimon=100"
+	// CentOS 7 initscripts/NetworkManager want the numeric kernel mode in
+	// BONDING_OPTS. String names like "802.3ad" can leave the bond down.
+	kernelMode := mode
+	switch mode {
+	case "balance-rr":
+		kernelMode = "0"
+	case "active-backup":
+		kernelMode = "1"
+	case "802.3ad":
+		kernelMode = "4"
+	}
+	opts := "mode=" + kernelMode + " miimon=100"
 	if mode == "802.3ad" {
 		opts += " lacp_rate=fast xmit_hash_policy=layer3+4"
 	}
