@@ -859,15 +859,17 @@ func bondApply(c bondSettings) bool {
 	return false
 }
 
-func bondLinkReady(name string) bool {
+func bondLinkReady(name string, expected int) bool {
 	data, err := os.ReadFile("/proc/net/bonding/" + name)
 	if err != nil {
 		return false
 	}
 	bondUp := false
 	active := false
-	slaveUp := false
+	ports := 0
+	slaveCount, slaveUpCount := 0, 0
 	inSlave := false
+	lacp := strings.Contains(string(data), "IEEE 802.3ad")
 	for _, line := range strings.Split(string(data), "\n") {
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "MII Status:") && !inSlave {
@@ -878,22 +880,41 @@ func bondLinkReady(name string) bool {
 			active = !strings.Contains(t, "None")
 			continue
 		}
+		if strings.HasPrefix(t, "Number of ports:") {
+			n := strings.TrimSpace(strings.TrimPrefix(t, "Number of ports:"))
+			if v, err := strconv.Atoi(n); err == nil {
+				ports = v
+			}
+			continue
+		}
 		if strings.HasPrefix(t, "Slave Interface:") {
 			inSlave = true
+			slaveCount++
 			continue
 		}
 		if inSlave && strings.HasPrefix(t, "MII Status:") && strings.Contains(t, "up") {
-			slaveUp = true
+			slaveUpCount++
 		}
 	}
-	return bondUp && active && slaveUp
+	if !bondUp || expected < 1 {
+		return false
+	}
+	if slaveUpCount < expected || slaveCount < expected {
+		return false
+	}
+	if lacp {
+		// Some kernels omit "Slave active" lines for 802.3ad. A complete
+		// aggregator with all expected slaves MII-up is the reliable signal.
+		return ports >= expected
+	}
+	return active && slaveUpCount >= expected
 }
 
 func bondReady(c bondSettings) bool {
 	if !bondIfaceExists(c.name) {
 		return false
 	}
-	if !bondLinkReady(c.name) {
+	if !bondLinkReady(c.name, len(c.slaves)) {
 		return false
 	}
 	out, _ := run("ip", "-4", "-o", "addr", "show", c.name)
