@@ -195,6 +195,19 @@ func initSignals() {
 
 // ---------- tty / getty ----------
 
+var ttyServiceRe = regexp.MustCompile(`linux-tty@([A-Za-z0-9_.-]+)\.service`)
+
+func ttyFromServiceCgroup() string {
+	b, err := os.ReadFile("/proc/self/cgroup")
+	if err != nil {
+		return ""
+	}
+	if m := ttyServiceRe.FindStringSubmatch(string(b)); len(m) > 1 {
+		return m[1]
+	}
+	return ""
+}
+
 func detectTTY() {
 	out := ""
 	// Preferred: readlink our stdin. run("tty") would report "not a tty"
@@ -212,6 +225,13 @@ func detectTTY() {
 		out = strings.TrimSpace(b.String())
 	}
 	myTTY = strings.TrimPrefix(out, "/dev/")
+	if !validTTYName(myTTY) {
+		myTTY = ttyFromServiceCgroup()
+	}
+	if !validTTYName(myTTY) {
+		// Last-resort default: the service and installer both default to tty1.
+		myTTY = "tty1"
+	}
 }
 
 // ---------- migrate old ifcfg backups ----------
