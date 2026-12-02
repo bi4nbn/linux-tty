@@ -4212,6 +4212,24 @@ func hwMemSlots() []hwMemSlot {
 	return parseMemSlotsDMI(data)
 }
 
+func hwWrapN(prefix string, items []string, perLine int) []string {
+	if len(items) == 0 {
+		return nil
+	}
+	if perLine < 1 {
+		perLine = 1
+	}
+	var lines []string
+	for i := 0; i < len(items); i += perLine {
+		end := i + perLine
+		if end > len(items) {
+			end = len(items)
+		}
+		lines = append(lines, prefix+strings.Join(items[i:end], "   "))
+	}
+	return lines
+}
+
 func hwWrap(prefix string, items []string, width int) []string {
 	if len(items) == 0 {
 		return nil
@@ -4219,10 +4237,14 @@ func hwWrap(prefix string, items []string, width int) []string {
 	var lines []string
 	line := prefix
 	for _, it := range items {
-		cand := line + " " + it
+		sep := ""
+		if line != prefix {
+			sep = "   "
+		}
+		cand := line + sep + it
 		if len(cand) > width && line != prefix {
 			lines = append(lines, line)
-			line = prefix + " " + it
+			line = prefix + it
 		} else {
 			line = cand
 		}
@@ -4393,6 +4415,19 @@ func hwNICLines() []string {
 	return append(lines, rows...)
 }
 
+func shortDIMMLabel(loc string) string {
+	s := strings.TrimSpace(loc)
+	s = strings.ReplaceAll(s, "PROC ", "P")
+	s = strings.ReplaceAll(s, " DIMM ", "-D")
+	s = strings.ReplaceAll(s, "DIMM_", "")
+	s = strings.ReplaceAll(s, "DIMM", "")
+	s = strings.ReplaceAll(s, " ", "")
+	if s == "" {
+		return loc
+	}
+	return s
+}
+
 func hardwareLines(width int) []string {
 	brand := hwFirst("/sys/class/dmi/id/sys_vendor")
 	model := hwFirst("/sys/class/dmi/id/product_name")
@@ -4423,12 +4458,24 @@ func hardwareLines(width int) []string {
 				continue
 			}
 			used++
-			items = append(items, s.locator+":"+s.size)
+			item := fmt.Sprintf("%-7s %-4s", shortDIMMLabel(s.locator), s.size)
+			if s.typ != "" {
+				item += fmt.Sprintf(" %-4s", s.typ)
+			}
+			if s.speed != "" {
+				item += " " + s.speed
+			}
+			items = append(items, item)
 		}
-		lines = append(lines, fmt.Sprintf("DIMM   : %d/%d used", used, len(slots)))
-		lines = append(lines, hwWrap("  ", items, width)...)
-		if empty > 0 {
-			lines = append(lines, fmt.Sprintf("  empty: %d slots", empty))
+		lines = append(lines, fmt.Sprintf("DIMM   : %d/%d used, %d empty", used, len(slots), empty))
+		if len(items) > 0 {
+			perLine := 2
+			if len(items) > 8 {
+				perLine = 3
+			}
+			lines = append(lines, hwWrapN("  ", items, perLine)...)
+		} else {
+			lines = append(lines, "  (all slots empty)")
 		}
 	} else {
 		lines = append(lines, "DIMM   : no SMBIOS memory devices (need dmidecode or DMI table)")
