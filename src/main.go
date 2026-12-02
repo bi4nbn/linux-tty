@@ -4468,13 +4468,7 @@ func hardwareLines(width int) []string {
 				continue
 			}
 			used++
-			item := fmt.Sprintf("%-7s %-4s", shortDIMMLabel(s.locator), s.size)
-			if s.typ != "" {
-				item += fmt.Sprintf(" %-4s", s.typ)
-			}
-			if s.speed != "" {
-				item += " " + s.speed
-			}
+			item := fmt.Sprintf("%s-%s", shortDIMMLabel(s.locator), s.size)
 			items = append(items, item)
 		}
 		lines = append(lines, fmt.Sprintf("DIMM   : %d/%d used, %d empty", used, len(slots), empty))
