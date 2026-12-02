@@ -642,3 +642,13 @@ Model Number = INTEL SSDSC2BB800G6R
 		t.Errorf("percSlotLabel = %q, want 12", got)
 	}
 }
+
+func TestHwRAIDModelPrefersProductName(t *testing.T) {
+	out := "Product Name = PERC H730 Mini\nModel = 3108\nFirmware Version = 25.5.9.0001\n"
+	if got := hwRAIDModel(out); got != "PERC H730 Mini" {
+		t.Errorf("hwRAIDModel = %q, want PERC H730 Mini", got)
+	}
+	if got := hwRAIDModel("Model = 3108\n"); got != "3108" {
+		t.Errorf("hwRAIDModel fallback = %q", got)
+	}
+}

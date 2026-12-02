@@ -4278,6 +4278,15 @@ func hwKV(out, key string) string {
 	return ""
 }
 
+func hwRAIDModel(out string) string {
+	for _, key := range []string{"Product Name", "Model", "Adapter Type", "Board Name", "Controller"} {
+		if v := hwKV(out, key); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func hwRAIDLine() string {
 	for _, tool := range percToolPaths() {
 		for _, args := range [][]string{{"/c0", "show"}, {"/c0", "show", "all"}} {
@@ -4285,13 +4294,7 @@ func hwRAIDLine() string {
 			if err != nil {
 				continue
 			}
-			model := hwKV(out, "Model")
-			if model == "" {
-				model = hwKV(out, "Adapter Type")
-			}
-			if model == "" {
-				model = hwKV(out, "Product Name")
-			}
+			model := hwRAIDModel(out)
 			if model == "" {
 				continue
 			}
