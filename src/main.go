@@ -1947,7 +1947,27 @@ func dhcpConfig() {
 
 func pingTest() {
 	fmt.Println("======================== PING TEST ========================")
-	runBg("ping", "-c", "4", "-W", "2", "223.6.6.6")
+	fmt.Println("--- IPv4 ---")
+	runBg("ping", "-c", "2", "-W", "2", "223.6.6.6")
+	// If this host has an IPv6 address, test IPv6 as well. A host without
+	// IPv6 must not wait for an unreachable IPv6 target.
+	v6addr := false
+	if out, err := run("ip", "-6", "addr", "show", "scope", "global"); err == nil && strings.Contains(out, "inet6 ") {
+		v6addr = true
+	}
+	if !v6addr {
+		if out, err := run("ip", "-6", "route", "show", "default"); err == nil && strings.TrimSpace(out) != "" {
+			v6addr = true
+		}
+	}
+	if v6addr {
+		fmt.Println("--- IPv6 ---")
+		if _, err := exec.LookPath("ping6"); err == nil {
+			runBg("ping6", "-c", "2", "-W", "2", "2400:3200::1")
+		} else {
+			runBg("ping", "-6", "-c", "2", "-W", "2", "2400:3200::1")
+		}
+	}
 	fmt.Println("==========================================================================")
 	if interrupt.Load() == 1 {
 		interrupt.Store(0)

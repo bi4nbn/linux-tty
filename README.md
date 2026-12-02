@@ -13,7 +13,7 @@
 | 1 | 静态 IP（自动备份原配置；bond 主接口可直接改 IP，保留 bond/slave/MAC/IPv6） |
 | 2 | DHCP（bond 主接口可直接改 DHCP，保留 bond/slave/MAC/IPv6） |
 | 3 | bond/链路聚合（默认接口名 eth0；可选 1 块网卡的单网卡模式，或多网卡 bond；静态/DHCP，可指定 MAC/接口名） |
-| 4 | Ping 223.6.6.6 |
+| 4 | Ping 测试：IPv4 固定 2 包；检测到 IPv6 时再对 IPv6 目标测 2 包 |
 | 5 | 磁盘列表（整盘，系统盘标 `[SYS]`） |
 | 6 | 重启 |
 | 7 | 关机 |
