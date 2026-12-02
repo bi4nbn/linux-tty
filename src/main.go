@@ -4278,9 +4278,17 @@ func hwKV(out, key string) string {
 	return ""
 }
 
+func validRAIDModel(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "0", "-", "n/a", "na", "none", "unknown", "not available":
+		return false
+	}
+	return true
+}
+
 func hwRAIDModel(out string) string {
 	for _, key := range []string{"Product Name", "Model", "Adapter Type", "Board Name", "Controller"} {
-		if v := hwKV(out, key); v != "" {
+		if v := hwKV(out, key); validRAIDModel(v) {
 			return v
 		}
 	}

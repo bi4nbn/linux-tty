@@ -648,7 +648,7 @@ func TestHwRAIDModelPrefersProductName(t *testing.T) {
 	if got := hwRAIDModel(out); got != "PERC H730 Mini" {
 		t.Errorf("hwRAIDModel = %q, want PERC H730 Mini", got)
 	}
-	if got := hwRAIDModel("Model = 3108\n"); got != "3108" {
+	if got := hwRAIDModel("Product Name = 0\nModel = 3108\n"); got != "3108" {
 		t.Errorf("hwRAIDModel fallback = %q", got)
 	}
 }
