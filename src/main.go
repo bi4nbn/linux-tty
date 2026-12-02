@@ -3858,13 +3858,13 @@ func ttyUpdateShellCommand() (string, bool) {
 
 // performTTYUpdate is the same operation as pressing menu option 9:
 // download/run tty.sh with restart disabled, then restart this tty unit.
-func performTTYUpdate(tty string, in io.Reader, out io.Writer) error {
+func performTTYUpdate(tty string, in io.Reader, out io.Writer) (bool, error) {
 	if tty == "" || !validTTYName(tty) {
-		return fmt.Errorf("invalid tty name")
+		return false, fmt.Errorf("invalid tty name")
 	}
 	updateCmd, ok := ttyUpdateShellCommand()
 	if !ok {
-		return fmt.Errorf("online update needs curl or wget")
+		return false, fmt.Errorf("online update needs curl or wget")
 	}
 	c := exec.Command("bash", "-o", "pipefail", "-c", updateCmd)
 	env := make([]string, 0, len(os.Environ())+2)
@@ -3880,14 +3880,18 @@ func performTTYUpdate(tty string, in io.Reader, out io.Writer) error {
 	c.Stdout = out
 	c.Stderr = out
 	if err := c.Run(); err != nil {
-		return err
+		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 3 {
+			fmt.Fprintln(out, "Already up to date; restart skipped.")
+			return false, nil
+		}
+		return false, err
 	}
 	unit := "linux-tty@" + tty + ".service"
 	fmt.Fprintf(out, "Update installed; restarting %s ...\n", unit)
 	if err := exec.Command("systemctl", "restart", unit).Run(); err != nil {
-		return fmt.Errorf("restart %s: %w", unit, err)
+		return false, fmt.Errorf("restart %s: %w", unit, err)
 	}
-	return nil
+	return true, nil
 }
 
 func autoUpdateLogLine(out io.Writer, format string, args ...any) {
@@ -3920,8 +3924,13 @@ func autoUpdateTick(out io.Writer, now time.Time) {
 		return
 	}
 	autoUpdateLogLine(out, "daily update start for %s", myTTY)
-	if err := performTTYUpdate(myTTY, nil, out); err != nil {
+	updated, err := performTTYUpdate(myTTY, nil, out)
+	if err != nil {
 		autoUpdateLogLine(out, "daily update failed: %v", err)
+		return
+	}
+	if !updated {
+		autoUpdateLogLine(out, "already up to date")
 		return
 	}
 	autoUpdateLogLine(out, "daily update done")
@@ -4701,6 +4710,10 @@ func showHardware() {
 // ---------- main ----------
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-version") {
+		fmt.Println(version)
+		return
+	}
 	// clear screen on startup
 	fmt.Print("\033[2J\033[H")
 	// root check
@@ -4840,12 +4853,16 @@ func main() {
 			}
 			fmt.Println("Updating linux-tty ...")
 			cleanup()
-			err := performTTYUpdate(myTTY, os.Stdin, os.Stdout)
+			updated, err := performTTYUpdate(myTTY, os.Stdin, os.Stdout)
 			fmt.Println()
 			enterCbreak()
 			disableSysrq()
 			if err != nil {
 				fmt.Printf("ERROR: update failed: %v\n", err)
+				pause()
+				continue
+			}
+			if !updated {
 				pause()
 				continue
 			}

@@ -151,7 +151,7 @@ systemctl enable --now linux-tty@tty1.service
 /var/log/linux-tty-auto-update.log
 ```
 
-同一天只执行一次；更新后服务重启，新进程看到当天状态不会再重复更新。
+同一天只执行一次；更新后服务重启，新进程看到当天状态不会再重复更新。更新前会执行 `linux-tty --version` 对比，版本相同则直接跳过安装和重启。
 
 禁用内置自动更新：
 

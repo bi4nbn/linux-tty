@@ -56,6 +56,20 @@ if [ "$MAGIC" != "7f454c46" ]; then
   echo "ERROR: downloaded file is not an ELF binary"
   exit 1
 fi
+chmod 700 "$TMP_BIN"
+
+# Same-version check: do not reinstall/restart if the running binary is
+# already this version. Exit 3 tells menu 9 / the built-in updater to skip
+# its restart.
+NEW_VER="$(timeout 5 "$TMP_BIN" --version 2>/dev/null || true)"
+CUR_VER=""
+if [ -x "$BIN_PATH" ]; then
+  CUR_VER="$(timeout 5 "$BIN_PATH" --version 2>/dev/null || true)"
+fi
+if [ -n "$NEW_VER" ] && [ "$NEW_VER" = "$CUR_VER" ]; then
+  echo "Already up to date: $NEW_VER"
+  exit 3
+fi
 
 # install binary (keep the previous one for rollback)
 echo "[2/5] installing binary ..."
