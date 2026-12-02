@@ -4,7 +4,7 @@ Set-Location "$PSScriptRoot\src"
 
 # 读取当前版本
 $verFile = "$PSScriptRoot\VERSION"
-if (-not (Test-Path $verFile)) { "v1.0.0" | Out-File -Encoding ascii -NoNewline $verFile }
+if (-not (Test-Path $verFile)) { "v2.0.0" | Out-File -Encoding ascii -NoNewline $verFile }
 $cur = (Get-Content $verFile).Trim()
 
 # vX.Y.Z -> X.Y.Z

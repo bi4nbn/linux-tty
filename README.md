@@ -140,16 +140,16 @@ bond/bridge/VLAN/team/OVS 主接口或其成员接口会被拒绝修改，避免
 ## 编译
 
 ```bash
-# Windows（自动递增 patch 版本并写 VERSION）
+# Windows（自动递增 patch，2.0.9 -> 2.1.0，并写 VERSION）
 .\build.ps1
 
 # Linux/macOS（手动指定版本号）
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w -X main.version=vX.Y.Z" -o linux-tty .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w -X main.version=v2.0.0" -o linux-tty .
 ```
 
 静态链接、无第三方 Go 依赖，x86_64，约 2.5 MB。运行时仍会调用系统自带的 `ip`、`nmcli`/`ifupdown`/`netplan`、`udevadm`、`lscpu`、`ping`、`agetty` 等命令；最小化系统如果缺少这些工具，对应功能会降级或报错。
 
-版本号只在 `build.ps1` 中自动递增；Linux 构建命令需要手动传入。
+版本规则：从 `2.0.0` 起，patch 为 `0..9`，到 `10` 进位到 minor（`2.0.9 -> 2.1.0`）。`build.ps1` 自动递增；Linux 构建命令需要手动传入。
 
 单元测试：
 
