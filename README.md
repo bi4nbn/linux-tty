@@ -195,7 +195,7 @@ cd src && go test ./...
 ## 安全
 
 - 二进制 `0700 root:root`，必须 root 运行。
-- `666` 是隐藏免密 root 入口，物理控制台任何人输入即得 root，**仅在物理访问受控的设备上启用**；不需要时删掉 `/usr/local/sbin/linux-root-shell` 即可关闭。
+- `666` 是隐藏免密 root 入口，物理 VT 和串口控制台（`tty1`/`ttyS0`/`ttyUSB0`/`ttyAMA0`）可用，**仅在物理/带外访问受控的设备上启用**；SSH 的 `pts/N` 不开放。不需要时删掉 `/usr/local/sbin/linux-root-shell` 即可关闭。
 - 菜单 9 会以 root 执行从 `bash.niteng.net` 下载的安装脚本；无法访问该地址的环境请改用 U 盘/离线安装。
 - 安装脚本会保留上一版二进制为 `/usr/local/sbin/linux-tty.bak`，新版本启动失败时可用于回滚。
 

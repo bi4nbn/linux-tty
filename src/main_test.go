@@ -199,12 +199,12 @@ func TestDebianStanzaExtras(t *testing.T) {
 }
 
 func TestIsVTConsole(t *testing.T) {
-	for _, tty := range []string{"tty1", "tty12"} {
+	for _, tty := range []string{"tty1", "tty12", "ttyS0", "ttyUSB0", "ttyAMA0"} {
 		if !isVTConsole(tty) {
 			t.Errorf("isVTConsole(%q) = false", tty)
 		}
 	}
-	for _, tty := range []string{"", "ttyS0", "ttyAMA0", "pts/0"} {
+	for _, tty := range []string{"", "ttyS", "ttyUSB", "ttyAMA", "pts/0"} {
 		if isVTConsole(tty) {
 			t.Errorf("isVTConsole(%q) = true", tty)
 		}

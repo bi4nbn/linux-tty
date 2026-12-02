@@ -364,19 +364,38 @@ func ask(prompt string) (string, bool) {
 // isVTConsole reports whether tty is a virtual console (tty1, tty2, ...),
 // excluding serial (ttyS*, ttyAMA*) and pseudo-terminals.
 func isVTConsole(tty string) bool {
-	if !strings.HasPrefix(tty, "tty") {
-		return false
-	}
-	rest := tty[3:]
-	if rest == "" {
-		return false
-	}
-	for _, r := range rest {
-		if r < '0' || r > '9' {
+	// Physical VT: tty1, tty2, ...
+	if strings.HasPrefix(tty, "tty") && !strings.HasPrefix(tty, "ttyS") &&
+		!strings.HasPrefix(tty, "ttyUSB") && !strings.HasPrefix(tty, "ttyAMA") {
+		rest := tty[3:]
+		if rest == "" {
 			return false
 		}
+		for _, r := range rest {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+		return true
 	}
-	return true
+	// Serial consoles (IPMI SOL, physical serial, USB serial): ttyS0,
+	// ttyUSB0, ttyAMA0. These are physical/out-of-band consoles, unlike
+	// SSH pseudo-terminals (pts/N), which must not get the 666 root shell.
+	for _, prefix := range []string{"ttyS", "ttyUSB", "ttyAMA"} {
+		if strings.HasPrefix(tty, prefix) {
+			rest := tty[len(prefix):]
+			if rest == "" {
+				return false
+			}
+			for _, r := range rest {
+				if r < '0' || r > '9' {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // validTTYName accepts names that are safe to embed in a systemd instance
@@ -4891,7 +4910,7 @@ func main() {
 		case "666":
 			// hidden entry: passwordless root shell (VT consoles only)
 			if !isVTConsole(myTTY) {
-				fmt.Println("Not available on this console.")
+				fmt.Printf("Not available on this console (%s).\n", myTTY)
 				time.Sleep(1 * time.Second)
 				break
 			}
