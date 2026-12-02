@@ -48,7 +48,7 @@
 - 启动时会清理同一 MAC 下旧的 `systemd .link` 文件（例如残留的 `10-eth0.link`），只保留当前 bond 对应的 `10-linux-tty-<名称>.link`，避免两个 `.link` 在重启时抢命名
 - CentOS 7 写入 `/etc/sysconfig/network-scripts/ifcfg-*`，NetworkManager 与 network-scripts 两种模式都兼容；`BONDING_OPTS` 使用内核数字模式（`0`/`1`/`4`），避免 `mode=802.3ad` 字符串导致 bond 不起来
 - Debian 12 写入 `/etc/network/interfaces`，使用 `bond-master`/`bond-slaves`/`bond-mode`；自动识别 `ifenslave` 的 ifupdown hook
-- Debian 应用 bond 时使用 `systemctl restart networking`，避免成员改名后 `ifdown/ifup` 留下半配置状态导致 LACP 无活动 slave
+- Debian 应用 bond 时用 `ip link` / `ip addr` / `ip route` 直接重建 bond、挂成员、配 IPv4/IPv6；静态地址不再重启 networking。DHCP 优先调用 `dhclient`/`udhcpc`，两者都不存在时才回退 networking 重启
 - 写入前备份到 `/var/backups/netcfg/bond.<时间>`；应用失败自动恢复旧配置
 - 预配置优先：即使所有成员网卡都没插网线/全部 down，也保留 bond 配置，不回滚；链路恢复后自动生效
 - 有部分成员 up 时提示 `degraded, config kept`；全部成员 down 时提示 `no member link is up; bond configuration is kept`

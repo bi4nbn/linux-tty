@@ -831,6 +831,85 @@ func bondRemoveStaleMasters(c bondSettings) {
 	}
 }
 
+func bondKernelMode(mode string) string {
+	switch mode {
+	case "balance-rr":
+		return "0"
+	case "active-backup":
+		return "1"
+	case "802.3ad":
+		return "4"
+	}
+	return "4"
+}
+
+func bondMaskPrefix(mask string) int {
+	ip := net.ParseIP(strings.TrimSpace(mask)).To4()
+	if ip == nil {
+		return 0
+	}
+	ones, bits := net.IPMask(ip).Size()
+	if bits != 32 {
+		return 0
+	}
+	return ones
+}
+
+func bondDebianIPApply(c bondSettings) {
+	if bondIfaceExists(c.name) {
+		// Tear down the old bond cleanly; the persistent config was already
+		// written by bondWriteDebian.
+		for _, s := range strings.Fields(readFileTrim("/sys/class/net/" + c.name + "/bonding/slaves")) {
+			run("ip", "link", "set", "dev", s, "nomaster")
+			run("ip", "link", "set", "dev", s, "down")
+		}
+		run("ip", "link", "set", "dev", c.name, "down")
+		run("ip", "link", "del", c.name)
+	}
+	args := []string{"ip", "link", "add", c.name, "type", "bond", "mode", bondKernelMode(c.mode), "miimon", "100"}
+	if c.mode == "802.3ad" {
+		args = append(args, "lacp_rate", "fast", "xmit_hash_policy", "layer3+4")
+	}
+	if out, err := run(args[0], args[1:]...); err != nil {
+		fmt.Printf("WARN: create bond %s failed: %s\n", c.name, strings.TrimSpace(out))
+		return
+	}
+	for _, s := range c.slaves {
+		run("ip", "link", "set", "dev", s, "master", c.name)
+		run("ip", "link", "set", "dev", s, "up")
+	}
+	run("ip", "link", "set", "dev", c.name, "up")
+
+	if !c.dhcp {
+		if p := bondMaskPrefix(c.netmask); p > 0 {
+			run("ip", "-4", "addr", "flush", "dev", c.name)
+			run("ip", "-4", "addr", "add", fmt.Sprintf("%s/%d", c.ip, p), "dev", c.name)
+		}
+		if c.gateway != "" {
+			run("ip", "-4", "route", "replace", "default", "via", c.gateway, "dev", c.name)
+		}
+	} else {
+		// DHCP cannot be expressed with ip-route alone. Prefer the normal
+		// client directly so networking is not restarted on Debian.
+		if dh, err := exec.LookPath("dhclient"); err == nil {
+			run(dh, "-r", c.name)
+			run(dh, "-1", "-v", c.name)
+		} else if ud, err := exec.LookPath("udhcpc"); err == nil {
+			run(ud, "-i", c.name, "-n", "-q")
+		} else {
+			fmt.Println("WARN: no DHCP client (dhclient/udhcpc); falling back to networking restart.")
+			run("systemctl", "restart", "networking")
+		}
+	}
+	if c.ipv6 {
+		run("ip", "-6", "addr", "flush", "dev", c.name, "scope", "global")
+		run("ip", "-6", "addr", "add", c.v6addr, "dev", c.name)
+		if c.v6gw != "" {
+			run("ip", "-6", "route", "replace", "default", "via", c.v6gw, "dev", c.name)
+		}
+	}
+}
+
 func bondApply(c bondSettings) bool {
 	bondLoadModule()
 	bondPrepareSlaves(c)
@@ -867,12 +946,8 @@ func bondApply(c bondSettings) bool {
 			}
 		}
 	case "debian":
-		// After member renames/enslaving, ifdown/ifup can leave ifupdown in
-		// a half-configured state and the bond comes up with no active
-		// aggregator. A full networking restart is deterministic and matches
-		// the recovery procedure operators use.
-		fmt.Println("Restarting Debian networking ...")
-		run("systemctl", "restart", "networking")
+		fmt.Println("Applying Debian bond with ip commands ...")
+		bondDebianIPApply(c)
 	case "netplan":
 		netplanApply()
 	}
