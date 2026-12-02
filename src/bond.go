@@ -1373,6 +1373,10 @@ func bondConfig() {
 		}
 		fmt.Println("ERROR: choose at least one interface by number.")
 	}
+	// Stable member naming: if the operator selects 6 5 but the interfaces
+	// are already eth1/eth2, don't create a rename cycle. Sort before
+	// assigning eth1..ethN.
+	sort.Strings(slaves)
 	if len(slaves) == 1 {
 		fmt.Println("NOTE: single-NIC mode selected - no link redundancy; a one-slave bond will be created.")
 	}
