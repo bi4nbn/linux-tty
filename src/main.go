@@ -472,7 +472,12 @@ func nicOperstate(nic string) string {
 	return readFileTrim("/sys/class/net/" + nic + "/operstate")
 }
 
-func nicSpeedLabel(nic string) string {
+func nicSpeedText(nic string) string {
+	if bondIsMaster(nic) {
+		if n := bondEffectiveSpeed(nic); n > 0 {
+			return fmt.Sprintf("%d Mb/s", n)
+		}
+	}
 	v := readFileTrim("/sys/class/net/" + nic + "/speed")
 	if v == "" || v == "-1" {
 		return ""
@@ -484,11 +489,15 @@ func nicSpeedLabel(nic string) string {
 	return fmt.Sprintf("%d Mb/s", n)
 }
 
+func nicSpeedLabel(nic string) string {
+	return nicSpeedText(nic)
+}
+
 func nicLinkLabel(nic string) string {
 	state := nicOperstate(nic)
 	if state == "up" {
 		label := "\033[32mlink=up\033[0m"
-		if speed := nicSpeedLabel(nic); speed != "" {
+		if speed := nicSpeedText(nic); speed != "" {
 			label += " " + speed
 		}
 		return label
@@ -4628,8 +4637,8 @@ func hwNICLines() []string {
 			link = "Up"
 		}
 		speed := "-"
-		if v := readFileTrim("/sys/class/net/" + n + "/speed"); v != "" && v != "-1" {
-			speed = v + " Mb/s"
+		if v := nicSpeedText(n); v != "" {
+			speed = v
 		}
 		ip := ipmap[n]
 		if ip == "" {

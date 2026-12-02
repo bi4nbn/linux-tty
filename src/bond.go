@@ -1155,6 +1155,63 @@ func bondRestore(dir string, c bondSettings) {
 	}
 }
 
+func bondEffectiveSpeed(name string) int {
+	data, err := os.ReadFile("/proc/net/bonding/" + name)
+	if err != nil {
+		return 0
+	}
+	type slaveSpeed struct {
+		name  string
+		up    bool
+		speed int
+	}
+	mode := ""
+	active := ""
+	var slaves []slaveSpeed
+	cur := -1
+	for _, line := range strings.Split(string(data), "\n") {
+		t := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(t, "Bonding Mode:"):
+			mode = strings.ToLower(t)
+		case strings.HasPrefix(t, "Currently Active Slave:"):
+			active = strings.TrimSpace(strings.TrimPrefix(t, "Currently Active Slave:"))
+		case strings.HasPrefix(t, "Slave Interface:"):
+			slaves = append(slaves, slaveSpeed{name: strings.TrimSpace(strings.TrimPrefix(t, "Slave Interface:"))})
+			cur = len(slaves) - 1
+		case cur >= 0 && strings.HasPrefix(t, "MII Status:"):
+			slaves[cur].up = strings.Contains(t, "up")
+		case cur >= 0 && strings.HasPrefix(t, "Speed:"):
+			f := strings.Fields(strings.TrimPrefix(t, "Speed:"))
+			if len(f) > 0 {
+				if v, err := strconv.Atoi(f[0]); err == nil {
+					slaves[cur].speed = v
+				}
+			}
+		}
+	}
+	if strings.Contains(mode, "active-backup") || strings.Contains(mode, "fault-tolerance") {
+		for _, s := range slaves {
+			if s.name == active && s.up {
+				return s.speed
+			}
+		}
+		for _, s := range slaves {
+			if s.up {
+				return s.speed
+			}
+		}
+		return 0
+	}
+	total := 0
+	for _, s := range slaves {
+		if s.up {
+			total += s.speed
+		}
+	}
+	return total
+}
+
 func bondPrintStatus(c bondSettings) {
 	fmt.Println()
 	fmt.Println("Bond status:")

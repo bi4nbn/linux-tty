@@ -22,7 +22,7 @@
 | `666` | 隐藏：免密进入 root shell（菜单不显示） |
 | `p1` | 隐藏：全屏硬件总览（服务器型号/SN、CPU、内存插槽、RAID、磁盘、网卡），Ctrl+C 返回；服务器 SN 直接读 DMI（无需 ipmitool），内存插槽优先 `dmidecode`，缺失时解析 SMBIOS Type 17；DIMM 使用 SMBIOS 原始 `Locator` 显示“槽位-容量”（如 `PROC 1 DIMM 1-16G`），与服务器/BIOS 槽位名对应，每行显示 2 条；RAID 控制器型号优先读 `Product Name`，过滤 `Model=0`/`N/A` 等伪值；没有有效 storcli/perccli 型号时再从逻辑卷磁盘型号（如 `PERC_H730P_Mini`）反推，避免 Dell PERC H730 被 lspci 显示成 LSI 芯片型号 `3108`；HP 服务器会回退到 `ssacli` 识别 Smart Array；磁盘只列整盘并过滤分区，NVMe 多路径按序列号去重 |
 
-网卡状态列表在 `link=up` 后显示协商速率（bond 主口显示聚合速率，成员口显示各自速率）。任意输入框按 `Ctrl+C` / `ESC` 回主菜单。
+网卡状态列表在 `link=up` 后显示协商速率（bond 主口按活动成员计算实际聚合速率（LACP 对 up 成员求和，active-backup 取当前 active slave），成员口显示各自速率）。任意输入框按 `Ctrl+C` / `ESC` 回主菜单。
 
 修改网络配置前会备份到 `/var/backups/netcfg`；如果新配置应用失败，会自动恢复并重新应用旧配置。RHEL 的 ifcfg 重写会保留 `UUID`、`HWADDR`、`MTU`、`ETHTOOL_OPTS` 等非网络地址字段。
 
