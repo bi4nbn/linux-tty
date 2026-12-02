@@ -1405,9 +1405,17 @@ func bondConfig() {
 			continue
 		}
 		if bondIfaceExists(d) {
-			fmt.Printf("ERROR: %s already exists; rename it before creating the bond.\n", d)
-			pause()
-			return
+			if bondIsMaster(d) {
+				fmt.Printf("ERROR: %s is a bond master and cannot be moved automatically.\n", d)
+				pause()
+				return
+			}
+			// Make room for the fixed eth1..ethN names. The occupying
+			// physical interface is renamed persistently before the member
+			// rename; unrelated configuration is backed up.
+			moveTo := bondFreeRename(d)
+			renames = append(renames, bondRename{from: d, to: moveTo, mac: readFileTrim("/sys/class/net/" + d + "/address")})
+			fmt.Printf("NOTE: occupied %s -> %s\n", d, moveTo)
 		}
 		renames = append(renames, bondRename{from: s, to: d, mac: readFileTrim("/sys/class/net/" + s + "/address")})
 		slaves[i] = d
@@ -1423,29 +1431,12 @@ func bondConfig() {
 		// The selected physical name is being renamed to eth1.., so eth0
 		// becomes free without a separate eth0 -> eth0old rename.
 	} else if bondIfaceExists(name) && !bondIsMaster(name) {
-		found := -1
-		for i, s := range slaves {
-			if s == name {
-				found = i
-				break
-			}
-		}
-		if found < 0 {
-			fmt.Printf("ERROR: %s already exists and is not a bond master.\n", name)
-			fmt.Println("       Select it as a slave if you want it renamed and reused, or choose another bond name.")
-			pause()
-			return
-		}
+		// The target name is occupied by an unselected physical NIC. Move it
+		// aside automatically so a re-run of the bond menu is never blocked.
 		renameFrom = name
 		renameTo = bondFreeRename(name)
 		renameMAC = readFileTrim("/sys/class/net/" + name + "/address")
-		fmt.Printf("NOTE: %s already exists. It will be renamed to %s and used as a slave.\n", name, renameTo)
-		if !bondConfirm("Rename " + name + " -> " + renameTo + " and create bond " + name + "?") {
-			fmt.Println("Cancelled.")
-			pause()
-			return
-		}
-		slaves[found] = renameTo
+		fmt.Printf("NOTE: %s is occupied; renaming it to %s before creating bond %s.\n", name, renameTo, name)
 	}
 	quick := bondConfirmDefaultYes("Quick config: keep current IPv4/MAC/DNS/mode")
 	var c bondSettings
