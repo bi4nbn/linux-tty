@@ -4867,6 +4867,14 @@ func main() {
 				time.Sleep(10 * time.Second)
 			}
 		case "8":
+			// Use the actual stdin console, not the service-tty fallback. An
+			// SSH pts must report an error instead of starting agetty on tty1.
+			tty := consoleTTY
+			if !isVTConsole(tty) {
+				fmt.Printf("ERROR: exit-to-login is only available on a physical/serial console (current: %s).\n", tty)
+				pause()
+				continue
+			}
 			// Resolve agetty FIRST, so a missing binary does not leave us in
 			// canonical mode with no way to get back to cbreak.
 			exe, err := exec.LookPath("agetty")
@@ -4875,13 +4883,8 @@ func main() {
 				pause()
 				continue
 			}
-			if myTTY == "" {
-				fmt.Println("ERROR: cannot determine the current tty.")
-				pause()
-				continue
-			}
 			cleanup()
-			argv := []string{"agetty", "--noclear", myTTY, "linux"}
+			argv := []string{"agetty", "--noclear", tty, "linux"}
 			if err := syscall.Exec(exe, argv, os.Environ()); err != nil {
 				// Exec only returns on failure.
 				fmt.Printf("ERROR: exec agetty: %v\n", err)
