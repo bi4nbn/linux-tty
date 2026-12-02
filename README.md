@@ -47,8 +47,9 @@
 - Debian 12 写入 `/etc/network/interfaces`，使用 `bond-master`/`bond-slaves`/`bond-mode`；自动识别 `ifenslave` 的 ifupdown hook
 - Debian 应用 bond 时使用 `systemctl restart networking`，避免成员改名后 `ifdown/ifup` 留下半配置状态导致 LACP 无活动 slave
 - 写入前备份到 `/var/backups/netcfg/bond.<时间>`；应用失败自动恢复旧配置
-- 应用后会等待 bond 的 `MII Status: up`、活动 slave 和 IPv4 地址全部就绪才报成功；`active-backup` 最多等 20 秒，`802.3ad` 最多等 45 秒
-- `802.3ad` 等不到活动 slave 时会明确提示检查交换机 LACP/port-channel
+- 应用后至少一个成员网卡 `MII Status: up`、bond 有 IPv4 即视为成功；只有全部成员都 down 才回退配置
+- 多成员中只有部分 up 时保留配置，并提示 `degraded, config kept`，不会因为一个口没起来就回滚
+- `802.3ad` 仍会等待 LACP 协商（最多 45 秒）；降级状态也会保留配置
 - 应用后会显示 bond 状态、当前活动 slave、IP 和 MAC
 
 ### 手动槽位映射

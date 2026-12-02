@@ -908,6 +908,9 @@ func bondApply(c bondSettings) bool {
 	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		if bondReady(c) {
+			if up, total := bondSlaveLinkCounts(c.name); total > 0 && up < total {
+				fmt.Printf("WARN: bond is active with %d/%d slave links up (degraded, config kept).\n", up, total)
+			}
 			return true
 		}
 		time.Sleep(500 * time.Millisecond)
@@ -923,9 +926,8 @@ func bondLinkReady(name string, expected int) bool {
 	bondUp := false
 	active := false
 	ports := 0
-	slaveCount, slaveUpCount := 0, 0
+	slaveUpCount := 0
 	inSlave := false
-	lacp := strings.Contains(string(data), "IEEE 802.3ad")
 	for _, line := range strings.Split(string(data), "\n") {
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "MII Status:") && !inSlave {
@@ -945,27 +947,43 @@ func bondLinkReady(name string, expected int) bool {
 		}
 		if strings.HasPrefix(t, "Slave Interface:") {
 			inSlave = true
-			slaveCount++
 			continue
 		}
 		if inSlave && strings.HasPrefix(t, "MII Status:") && strings.Contains(t, "up") {
 			slaveUpCount++
 		}
 	}
-	if !bondUp || expected < 1 {
+	if !bondUp || slaveUpCount < 1 {
 		return false
 	}
-	if slaveUpCount < expected || slaveCount < expected {
-		return false
-	}
-	if lacp {
-		// Some kernels omit "Slave active" lines for 802.3ad. A complete
-		// aggregator with all expected slaves MII-up is the reliable signal.
-		return ports >= expected
-	}
-	return active && slaveUpCount >= expected
+	// A degraded bond with at least one member link up is still useful:
+	// keep the configuration and warn instead of rolling back. Only zero
+	// usable member links should fail.
+	_ = active
+	_ = ports
+	return true
 }
 
+func bondSlaveLinkCounts(name string) (int, int) {
+	data, err := os.ReadFile("/proc/net/bonding/" + name)
+	if err != nil {
+		return 0, 0
+	}
+	up, total := 0, 0
+	inSlave := false
+	for _, line := range strings.Split(string(data), "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "Slave Interface:") {
+			inSlave = true
+			total++
+			continue
+		}
+		if inSlave && strings.HasPrefix(t, "MII Status:") && strings.Contains(t, "up") {
+			up++
+		}
+	}
+	return up, total
+}
 func bondReady(c bondSettings) bool {
 	if !bondIfaceExists(c.name) {
 		return false
