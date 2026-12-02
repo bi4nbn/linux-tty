@@ -430,10 +430,26 @@ func nicOperstate(nic string) string {
 	return readFileTrim("/sys/class/net/" + nic + "/operstate")
 }
 
+func nicSpeedLabel(nic string) string {
+	v := readFileTrim("/sys/class/net/" + nic + "/speed")
+	if v == "" || v == "-1" {
+		return ""
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d Mb/s", n)
+}
+
 func nicLinkLabel(nic string) string {
 	state := nicOperstate(nic)
 	if state == "up" {
-		return "\033[32mlink=up\033[0m"
+		label := "\033[32mlink=up\033[0m"
+		if speed := nicSpeedLabel(nic); speed != "" {
+			label += " " + speed
+		}
+		return label
 	}
 	return "link=" + state
 }

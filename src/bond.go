@@ -1112,10 +1112,13 @@ func bondPrintStatus(c bondSettings) {
 	if out, err := run("ip", "-br", "addr", "show", c.name); err == nil && out != "" {
 		fmt.Println("  " + out)
 	}
+	if speed := nicSpeedLabel(c.name); speed != "" {
+		fmt.Println("  Speed: " + speed)
+	}
 	if out, err := run("cat", "/proc/net/bonding/"+c.name); err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			t := strings.TrimSpace(line)
-			if strings.HasPrefix(t, "Bonding Mode:") || strings.HasPrefix(t, "MII Status:") {
+			if strings.HasPrefix(t, "Bonding Mode:") || strings.HasPrefix(t, "MII Status:") || strings.HasPrefix(t, "Speed:") {
 				fmt.Println("  " + t)
 			}
 		}
