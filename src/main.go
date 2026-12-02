@@ -1494,7 +1494,11 @@ func staticConfig() {
 	}
 	fmt.Println("Interfaces:")
 	for i, n := range nics {
-		fmt.Printf("  %d. %-16s %s\n", i+1, n, nicLinkLabel(n))
+		label := nicLinkLabel(n)
+		if bondIsMaster(n) {
+			label += " [BOND]"
+		}
+		fmt.Printf("  %d. %-16s %s\n", i+1, n, label)
 	}
 	// choose NIC
 	sel, intr := ask("Select interface number: ")
@@ -1859,7 +1863,11 @@ func dhcpConfig() {
 	fmt.Println("===================== NETWORK CONFIG (dhcp) =====================")
 	fmt.Println("Interfaces:")
 	for i, n := range nics {
-		fmt.Printf("  %d. %-16s %s\n", i+1, n, nicLinkLabel(n))
+		label := nicLinkLabel(n)
+		if bondIsMaster(n) {
+			label += " [BOND]"
+		}
+		fmt.Printf("  %d. %-16s %s\n", i+1, n, label)
 	}
 	sel, intr := ask("Select interface number: ")
 	if intr {
