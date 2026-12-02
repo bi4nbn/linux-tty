@@ -900,22 +900,19 @@ func bondApply(c bondSettings) bool {
 		netplanApply()
 	}
 	bondSetMAC(c.name, c.mac)
-	wait := 20 * time.Second
-	if c.mode == "802.3ad" {
-		wait = 45 * time.Second
-	}
-	fmt.Printf("Waiting for bond link/MII/active slave (up to %ds) ...\n", int(wait.Seconds()))
-	deadline := time.Now().Add(wait)
-	for time.Now().Before(deadline) {
-		if bondReady(c) {
-			if up, total := bondSlaveLinkCounts(c.name); total > 0 && up < total {
-				fmt.Printf("WARN: bond is active with %d/%d slave links up (degraded, config kept).\n", up, total)
-			}
-			return true
+	// Preconfiguration is a first-class case: the bond may be created before
+	// any member cable is plugged in. Never roll back just because links are
+	// down; the configuration must survive until a link comes up.
+	if bondReady(c) {
+		if up, total := bondSlaveLinkCounts(c.name); total > 0 && up < total {
+			fmt.Printf("WARN: bond is active with %d/%d slave links up (degraded, config kept).\n", up, total)
+		} else {
+			fmt.Println("OK: bond link is active.")
 		}
-		time.Sleep(500 * time.Millisecond)
+	} else {
+		fmt.Println("WARN: no member link is up; bond configuration is kept and will activate when a link comes up.")
 	}
-	return false
+	return true
 }
 
 func bondLinkReady(name string, expected int) bool {
@@ -1557,7 +1554,7 @@ func bondConfig() {
 		pause()
 		return
 	}
-	fmt.Println("OK: bond is active.")
+	fmt.Println("OK: bond configuration applied.")
 	bondPrintStatus(c)
 	fmt.Printf("Backup: %s\n", bak)
 	pause()
