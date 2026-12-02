@@ -20,7 +20,7 @@
 | 8 | 进入系统（agetty 账号密码登录，退出自动回菜单） |
 | 9 | 在线更新（优先 curl，其次 wget；需要网络） |
 | `666` | 隐藏：免密进入 root shell（菜单不显示） |
-| `p1` | 隐藏：全屏硬件总览（服务器型号/SN、CPU、内存插槽、RAID、磁盘、网卡），Ctrl+C 返回；服务器 SN 直接读 DMI（无需 ipmitool），内存插槽优先 `dmidecode`，缺失时解析 SMBIOS Type 17；DIMM 按槽位/容量/类型/速率紧凑排列 |
+| `p1` | 隐藏：全屏硬件总览（服务器型号/SN、CPU、内存插槽、RAID、磁盘、网卡），Ctrl+C 返回；服务器 SN 直接读 DMI（无需 ipmitool），内存插槽优先 `dmidecode`，缺失时解析 SMBIOS Type 17；DIMM 按槽位/容量/类型/速率紧凑排列；磁盘只列整盘并过滤分区，NVMe 多路径按序列号去重 |
 
 网卡状态列表在 `link=up` 后显示协商速率（bond 主口显示聚合速率，成员口显示各自速率）。任意输入框按 `Ctrl+C` / `ESC` 回主菜单。
 

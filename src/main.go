@@ -2246,6 +2246,13 @@ func diskInfo(dev string) (bus, model, serial string) {
 // Only devices with a /device symlink (physical backing) are included,
 // and partitions are skipped: a whole disk has no /sys/block/<dev>/partition
 // attribute file, while partitions (sda1, nvme0n1p1, ...) do.
+func isPartitionName(name string) bool {
+	return matchRe(name, `^(sd[a-z]+|vd[a-z]+|xvd[a-z]+)\d+$`) ||
+		matchRe(name, `^nvme\d+n\d+p\d+$`) ||
+		matchRe(name, `^mmcblk\d+p\d+$`) ||
+		matchRe(name, `^md\d+p\d+$`)
+}
+
 func allDisks() []string {
 	entries, err := os.ReadDir("/sys/block/")
 	if err != nil {
@@ -2258,6 +2265,9 @@ func allDisks() []string {
 			strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "zram") ||
 			strings.HasPrefix(name, "dm-") || strings.HasPrefix(name, "md") ||
 			strings.HasPrefix(name, "nbd") {
+			continue
+		}
+		if isPartitionName(name) {
 			continue
 		}
 		// skip partitions (e.g. sda1, nvme0n1p1): they carry a "partition"
@@ -3360,24 +3370,9 @@ func diskWidths(cols int) (deviceW, slotW, healthW, serialW, lineWidth int) {
 	return widths[0], widths[3], widths[4], widths[5], lineWidth
 }
 
-func showDisks() {
-	fmt.Print("\033[2J\033[H")
-	syslist := systemDisks()
-	sysSet := map[string]bool{}
-	for _, d := range syslist {
-		sysSet[d] = true
-	}
-	if len(syslist) == 0 {
-		fmt.Println("WARNING: unable to identify system disk (/) - list below may")
-		fmt.Println("         include the disk hosting the OS.")
-	}
-	// Dedup by serial: the same physical SSD may appear as multiple block
-	// devices (NVMe multi-path / multiple namespaces, e.g. nvme0n1 +
-	// nvme0c0n1). Only apply dedup to NVMe devices; RAID virtual disks
-	// (sdb, sdc, ...) share the controller serial but are distinct volumes.
-	all := allDisks()
+func dedupeDisks(all []string) []string {
 	deduped := []string{}
-	chosen := map[string]string{} // serial -> chosen device name
+	chosen := map[string]string{}
 	for _, dev := range all {
 		if !strings.HasPrefix(dev, "nvme") {
 			deduped = append(deduped, dev)
@@ -3404,6 +3399,21 @@ func showDisks() {
 		chosen[key] = dev
 		deduped = append(deduped, dev)
 	}
+	return deduped
+}
+
+func showDisks() {
+	fmt.Print("\033[2J\033[H")
+	syslist := systemDisks()
+	sysSet := map[string]bool{}
+	for _, d := range syslist {
+		sysSet[d] = true
+	}
+	if len(syslist) == 0 {
+		fmt.Println("WARNING: unable to identify system disk (/) - list below may")
+		fmt.Println("         include the disk hosting the OS.")
+	}
+	deduped := dedupeDisks(allDisks())
 
 	type diskChild struct {
 		slot   string
@@ -4336,7 +4346,7 @@ func hwRAIDLine() string {
 }
 
 func hwDiskLines(width int) []string {
-	disks := allDisks()
+	disks := dedupeDisks(allDisks())
 	hdd, ssd := 0, 0
 	var rows []string
 	for _, dev := range disks {
