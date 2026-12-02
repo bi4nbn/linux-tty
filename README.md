@@ -128,6 +128,39 @@ systemctl daemon-reload
 systemctl enable --now linux-tty@tty1.service
 ```
 
+## 每日自动更新
+
+程序内置每天本地时间 **01:00** 自动执行一次更新，等同于自动按一次菜单 `9`：
+
+1. 下载并执行最新 `tty.sh`
+2. `tty.sh` 安装新二进制并做启动自检
+3. 安装成功后重启当前 tty 的 `linux-tty@<tty>.service`
+4. 下载/安装失败时保留当前服务
+
+状态文件：
+
+```text
+/var/lib/linux-tty/last-auto-update
+```
+
+日志：
+
+```text
+/var/log/linux-tty-auto-update.log
+```
+
+同一天只执行一次；更新后服务重启，新进程看到当天状态不会再重复更新。
+
+禁用内置自动更新：
+
+```bash
+systemctl edit linux-tty@tty1.service
+# [Service]
+# Environment=LINUX_TTY_AUTO_UPDATE=0
+```
+
+不依赖外部 `systemd timer`。
+
 ## 网络后端
 
 启动时读 `/etc/os-release` 自动探测发行版：

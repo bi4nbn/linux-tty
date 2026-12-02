@@ -3810,6 +3810,113 @@ type ipEntry struct {
 	v6  bool
 }
 
+// ---------- built-in daily update ----------
+
+const (
+	autoUpdateState = "/var/lib/linux-tty/last-auto-update"
+	autoUpdateLog   = "/var/log/linux-tty-auto-update.log"
+	autoUpdateURL   = "https://bash.niteng.net/iso/tty.sh"
+)
+
+func ttyUpdateShellCommand() (string, bool) {
+	if _, err := exec.LookPath("curl"); err == nil {
+		return "curl -fsSL " + autoUpdateURL + " | bash", true
+	}
+	if _, err := exec.LookPath("wget"); err == nil {
+		return "wget -qO- " + autoUpdateURL + " | bash", true
+	}
+	return "", false
+}
+
+// performTTYUpdate is the same operation as pressing menu option 9:
+// download/run tty.sh with restart disabled, then restart this tty unit.
+func performTTYUpdate(tty string, in io.Reader, out io.Writer) error {
+	if tty == "" || !validTTYName(tty) {
+		return fmt.Errorf("invalid tty name")
+	}
+	updateCmd, ok := ttyUpdateShellCommand()
+	if !ok {
+		return fmt.Errorf("online update needs curl or wget")
+	}
+	c := exec.Command("bash", "-o", "pipefail", "-c", updateCmd)
+	env := make([]string, 0, len(os.Environ())+2)
+	for _, e := range os.Environ() {
+		if strings.HasPrefix(e, "LINUX_TTY_TARGET=") || strings.HasPrefix(e, "LINUX_TTY_NO_RESTART=") {
+			continue
+		}
+		env = append(env, e)
+	}
+	env = append(env, "LINUX_TTY_TARGET="+tty, "LINUX_TTY_NO_RESTART=1")
+	c.Env = env
+	c.Stdin = in
+	c.Stdout = out
+	c.Stderr = out
+	if err := c.Run(); err != nil {
+		return err
+	}
+	unit := "linux-tty@" + tty + ".service"
+	fmt.Fprintf(out, "Update installed; restarting %s ...\n", unit)
+	if err := exec.Command("systemctl", "restart", unit).Run(); err != nil {
+		return fmt.Errorf("restart %s: %w", unit, err)
+	}
+	return nil
+}
+
+func autoUpdateLogLine(out io.Writer, format string, args ...any) {
+	if out == nil {
+		return
+	}
+	fmt.Fprintf(out, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
+}
+
+func autoUpdateTick(out io.Writer, now time.Time) {
+	if now.Hour() != 1 || now.Minute() != 0 {
+		return
+	}
+	if myTTY == "" || !validTTYName(myTTY) {
+		autoUpdateLogLine(out, "skip: cannot determine tty")
+		return
+	}
+	date := now.Format("2006-01-02")
+	if readFileTrim(autoUpdateState) == date {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(autoUpdateState), 0700); err != nil {
+		autoUpdateLogLine(out, "skip: state dir: %v", err)
+		return
+	}
+	// Mark before download/restart so the new process does not run again in
+	// the same 01:00 minute.
+	if err := os.WriteFile(autoUpdateState, []byte(date), 0600); err != nil {
+		autoUpdateLogLine(out, "skip: state write: %v", err)
+		return
+	}
+	autoUpdateLogLine(out, "daily update start for %s", myTTY)
+	if err := performTTYUpdate(myTTY, nil, out); err != nil {
+		autoUpdateLogLine(out, "daily update failed: %v", err)
+		return
+	}
+	autoUpdateLogLine(out, "daily update done")
+}
+
+func autoUpdateLoop() {
+	if os.Getenv("LINUX_TTY_AUTO_UPDATE") == "0" {
+		return
+	}
+	f, err := os.OpenFile(autoUpdateLog, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		f = nil
+	} else {
+		defer f.Close()
+	}
+	autoUpdateTick(f, time.Now())
+	t := time.NewTicker(20 * time.Second)
+	defer t.Stop()
+	for now := range t.C {
+		autoUpdateTick(f, now)
+	}
+}
+
 func drawMenu() {
 	fmt.Print("\033[2J\033[H")
 	ipOut, _ := run("ip", "-o", "addr", "show", "scope", "global")
@@ -4607,6 +4714,8 @@ func main() {
 		}
 	}
 	detectTTY()
+	// Built-in equivalent of pressing menu option 9 once per day at 01:00.
+	go autoUpdateLoop()
 	// cbreak mode (char-by-char, no echo, VMIN=0/VTIME=2)
 	enterCbreak()
 	// disable sysrq while the menu owns the console; cleanup restores it on
@@ -4701,44 +4810,14 @@ func main() {
 				pause()
 				continue
 			}
-			var updateCmd string
-			if _, err := exec.LookPath("curl"); err == nil {
-				updateCmd = "curl -fsSL https://bash.niteng.net/iso/tty.sh | bash"
-			} else if _, err := exec.LookPath("wget"); err == nil {
-				updateCmd = "wget -qO- https://bash.niteng.net/iso/tty.sh | bash"
-			} else {
-				fmt.Println("ERROR: online update needs curl or wget.")
-				pause()
-				continue
-			}
 			fmt.Println("Updating linux-tty ...")
 			cleanup()
-			c := exec.Command("bash", "-o", "pipefail", "-c", updateCmd)
-			env := make([]string, 0, len(os.Environ())+2)
-			for _, e := range os.Environ() {
-				if strings.HasPrefix(e, "LINUX_TTY_TARGET=") || strings.HasPrefix(e, "LINUX_TTY_NO_RESTART=") {
-					continue
-				}
-				env = append(env, e)
-			}
-			env = append(env, "LINUX_TTY_TARGET="+myTTY, "LINUX_TTY_NO_RESTART=1")
-			c.Env = env
-			c.Stdin = os.Stdin
-			c.Stdout = os.Stdout
-			c.Stderr = os.Stderr
-			err := c.Run()
+			err := performTTYUpdate(myTTY, os.Stdin, os.Stdout)
 			fmt.Println()
 			enterCbreak()
 			disableSysrq()
 			if err != nil {
 				fmt.Printf("ERROR: update failed: %v\n", err)
-				pause()
-				continue
-			}
-			unit := "linux-tty@" + myTTY + ".service"
-			fmt.Printf("Update installed; restarting %s ...\n", unit)
-			if err := exec.Command("systemctl", "restart", unit).Run(); err != nil {
-				fmt.Printf("ERROR: restart %s failed: %v\n", unit, err)
 				pause()
 				continue
 			}
