@@ -4287,6 +4287,20 @@ func hwRAIDModel(out string) string {
 	return ""
 }
 
+func raidModelFromDisks() string {
+	for _, dev := range dedupeDisks(allDisks()) {
+		_, model, _ := diskInfo(dev)
+		m := strings.TrimSpace(strings.ReplaceAll(model, "_", " "))
+		up := strings.ToUpper(m)
+		if strings.Contains(up, "PERC") || strings.Contains(up, "H730") ||
+			strings.Contains(up, "H740") || strings.Contains(up, "H330") ||
+			strings.Contains(up, "H830") || strings.Contains(up, "H840") {
+			return m
+		}
+	}
+	return ""
+}
+
 func hwRAIDLine() string {
 	for _, tool := range percToolPaths() {
 		for _, args := range [][]string{{"/c0", "show"}, {"/c0", "show", "all"}} {
@@ -4334,6 +4348,12 @@ func hwRAIDLine() string {
 				return "RAID   : " + model
 			}
 		}
+	}
+	// If storcli/perccli is absent, lspci only exposes the LSI chip name
+	// (e.g. MegaRAID SAS-3 3108). Prefer the logical-volume model, which on
+	// Dell systems carries the real PERC product name (PERC H730P Mini).
+	if model := raidModelFromDisks(); model != "" {
+		return "RAID   : " + model
 	}
 	if out, err := run("lspci"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
