@@ -30,7 +30,8 @@ import (
 
 var (
 	rel         = "SSCLOUD Linux-TTY Console"
-	myTTY       string // e.g. tty1 / ttyS0
+	myTTY       string // service tty for update: tty1 / ttyS0
+	consoleTTY  string // actual stdin console: tty1 / ttyS0 / pts/0
 	interrupt   atomic.Int32
 	nmActive    atomic.Int32
 	stdinIsTty  = false
@@ -225,11 +226,13 @@ func detectTTY() {
 		out = strings.TrimSpace(b.String())
 	}
 	myTTY = strings.TrimPrefix(out, "/dev/")
+	consoleTTY = myTTY
 	if !validTTYName(myTTY) {
 		myTTY = ttyFromServiceCgroup()
 	}
 	if !validTTYName(myTTY) {
-		// Last-resort default: the service and installer both default to tty1.
+		// Last-resort default for the update unit only. consoleTTY keeps the
+		// real stdin device, so 666 cannot mistake an SSH pts for tty1.
 		myTTY = "tty1"
 	}
 }
@@ -4908,10 +4911,13 @@ func main() {
 			// systemd normally replaces this process; wait as a fallback.
 			time.Sleep(5 * time.Second)
 		case "666":
-			// hidden entry: passwordless root shell (VT consoles only)
-			if !isVTConsole(myTTY) {
-				fmt.Printf("Not available on this console (%s).\n", myTTY)
-				time.Sleep(1 * time.Second)
+			// Hidden passwordless root shell: only physical VT or serial
+			// console. Use consoleTTY, not the service-tty fallback, so an
+			// SSH pts cannot accidentally start agetty on tty1.
+			tty := consoleTTY
+			if !isVTConsole(tty) {
+				fmt.Printf("ERROR: 666 root shell is only available on a physical/serial console (current: %s).\n", tty)
+				pause()
 				break
 			}
 			if _, err := os.Stat("/usr/local/sbin/linux-root-shell"); err != nil {
@@ -4925,11 +4931,6 @@ func main() {
 				pause()
 				continue
 			}
-			if myTTY == "" {
-				fmt.Println("ERROR: cannot determine the current tty.")
-				pause()
-				continue
-			}
 			cleanup()
 			// Directly exec agetty — replaces this process image,
 			// no systemd Conflicts race. agetty runs root shell;
@@ -4937,7 +4938,7 @@ func main() {
 			argv := []string{
 				"agetty", "--autologin", "root",
 				"--login-program", "/usr/local/sbin/linux-root-shell",
-				"--noclear", myTTY, "linux",
+				"--noclear", tty, "linux",
 			}
 			if err := syscall.Exec(exe, argv, os.Environ()); err != nil {
 				fmt.Printf("ERROR: exec agetty: %v\n", err)
