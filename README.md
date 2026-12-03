@@ -163,13 +163,6 @@ systemctl edit linux-tty@tty1.service
 
 不依赖外部 `systemd timer`。
 
-更新地址优先使用 `https://bash.niteng.net/iso/tty.sh`；如果主站 404/不可用，会自动回退到 GitHub Raw：
-
-```text
-https://raw.githubusercontent.com/bi4nbn/linux-tty/main/tty.sh
-https://raw.githubusercontent.com/bi4nbn/linux-tty/main/src/linux-tty
-```
-
 ## 网络后端
 
 启动时读 `/etc/os-release` 自动探测发行版：

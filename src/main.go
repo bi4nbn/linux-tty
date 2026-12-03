@@ -3895,15 +3895,14 @@ const (
 	autoUpdateState = "/var/lib/linux-tty/last-auto-update"
 	autoUpdateLog   = "/var/log/linux-tty-auto-update.log"
 	autoUpdateURL   = "https://bash.niteng.net/iso/tty.sh"
-	autoUpdateURL2  = "https://raw.githubusercontent.com/bi4nbn/linux-tty/main/tty.sh"
 )
 
 func ttyUpdateShellCommand() (string, bool) {
 	if _, err := exec.LookPath("curl"); err == nil {
-		return "curl -fsSL " + autoUpdateURL + " | bash || curl -fsSL " + autoUpdateURL2 + " | bash", true
+		return "curl -fsSL " + autoUpdateURL + " | bash", true
 	}
 	if _, err := exec.LookPath("wget"); err == nil {
-		return "wget -qO- " + autoUpdateURL + " | bash || wget -qO- " + autoUpdateURL2 + " | bash", true
+		return "wget -qO- " + autoUpdateURL + " | bash", true
 	}
 	return "", false
 }

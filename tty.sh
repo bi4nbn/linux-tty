@@ -8,7 +8,6 @@
 set -euo pipefail
 
 BIN_URL="https://bash.niteng.net/iso/linux-tty"
-BIN_URL_FALLBACK="https://raw.githubusercontent.com/bi4nbn/linux-tty/main/src/linux-tty"
 BIN_PATH="/usr/local/sbin/linux-tty"
 BIN_BAK="${BIN_PATH}.bak"
 SHELL_PATH="/usr/local/sbin/linux-root-shell"
@@ -35,24 +34,15 @@ TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/linux-tty.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 TMP_BIN="$TMP_DIR/linux-tty"
 
-# download binary (primary first, GitHub Raw fallback)
+# download binary
 echo "[1/5] downloading linux-tty ..."
-download_binary() {
-  local url="$1"
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL -o "$TMP_BIN" "$url"
-  elif command -v wget >/dev/null 2>&1; then
-    wget -q -O "$TMP_BIN" "$url"
-  else
-    return 1
-  fi
-}
-if ! download_binary "$BIN_URL"; then
-  echo "Primary download failed; trying GitHub fallback ..."
-  if ! download_binary "$BIN_URL_FALLBACK"; then
-    echo "ERROR: need curl or wget, or both download URLs failed"
-    exit 1
-  fi
+if command -v curl >/dev/null 2>&1; then
+  curl -fsSL -o "$TMP_BIN" "$BIN_URL"
+elif command -v wget >/dev/null 2>&1; then
+  wget -q -O "$TMP_BIN" "$BIN_URL"
+else
+  echo "ERROR: need curl or wget"
+  exit 1
 fi
 
 if [ ! -s "$TMP_BIN" ]; then
